@@ -16,6 +16,7 @@ case "$OUT_DIR" in
     /*) ;;
     *) OUT_DIR="$ROOT/$OUT_DIR" ;;
 esac
+HF_BASE=${HF_ENDPOINT:-https://huggingface.co}
 TOKEN=${HF_TOKEN:-}
 
 usage() {
@@ -76,6 +77,9 @@ Options:
 Environment:
   DS4_GGUF_DIR   Directory used for downloaded GGUF files.
                  Default: ./gguf
+  HF_ENDPOINT    Hugging Face endpoint override for Chinese mirrors.
+                 Default: https://huggingface.co
+                 Example: https://hf-mirror.com
 
 After main-model downloads the script updates:
   ./ds4flash.gguf -> <download directory>/<selected model>
@@ -195,7 +199,7 @@ download_one_hf() {
     fi
 
     echo "Downloading $file"
-    echo "from https://huggingface.co/$REPO"
+    echo "from $HF_BASE/$REPO"
     echo "using $HF_CMD download"
     echo "If the download stops, run the same command again to resume it."
 
@@ -216,7 +220,7 @@ download_one() {
     out="$OUT_DIR/$file"
     part="$out.part"
     aria2_part="$out.aria2"
-    url="https://huggingface.co/$REPO/resolve/main/$file"
+    url="$HF_BASE/$REPO/resolve/main/$file"
 
     if needs_hf_download "$file"; then
         download_one_hf "$file"
@@ -237,13 +241,25 @@ download_one() {
     fi
 
     echo "Downloading $file"
-    echo "from https://huggingface.co/$REPO"
+    echo "from $HF_BASE/$REPO"
     echo "If the download stops, run the same command again to resume it."
 
     if [ -n "$TOKEN" ]; then
-        curl -fL --progress-meter -C - -H "Authorization: Bearer $TOKEN" -o "$part" "$url"
+        curl -fL --progress-meter -C - -H "Authorization: Bearer $TOKEN" -o "$part" "$url" || {
+            echo "Download failed. If you are in mainland China, try:" >&2
+            echo "  export HF_ENDPOINT=https://hf-mirror.com" >&2
+            echo "  or enable your proxy (e.g. proxy_on)" >&2
+            rm -f "$part"
+            exit 1
+        }
     else
-        curl -fL --progress-meter -C - -o "$part" "$url"
+        curl -fL --progress-meter -C - -o "$part" "$url" || {
+            echo "Download failed. If you are in mainland China, try:" >&2
+            echo "  export HF_ENDPOINT=https://hf-mirror.com" >&2
+            echo "  or enable your proxy (e.g. proxy_on)" >&2
+            rm -f "$part"
+            exit 1
+        }
     fi
 
     mv "$part" "$out"

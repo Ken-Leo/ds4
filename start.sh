@@ -49,25 +49,80 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+LOG_FILE="/tmp/ds4-server.log"
+PID_FILE="/tmp/ds4-server.pid"
+
 # Lock cleanup
 rm -f /tmp/ds4.lock
 
-PID_FILE="/tmp/ds4-server.pid"
 if [ -f "$PID_FILE" ] && kill -0 $(cat "$PID_FILE") 2>/dev/null; then
     echo "Server already running (PID $(cat "$PID_FILE")). Run ./stop.sh first."
     exit 1
 fi
 
+# Clear old log
+: > "$LOG_FILE"
+
+echo "============================================"
+echo "  DwarfStar - DeepSeek V4 Flash Server"
+echo "============================================"
+echo ""
+
+# Launch server
 nohup ./ds4-server \
   --ctx "$CTX" \
   --port "$PORT" \
   --ssd-streaming \
   --ssd-streaming-cache-experts "$CACHE" \
   --power "$POWER" \
-  > /tmp/ds4-server.log 2>&1 &
+  > "$LOG_FILE" 2>&1 &
 
-echo $! > "$PID_FILE"
-echo "ds4-server started (PID $!)"
-echo "  Context: $CTX  |  Port: $PORT  |  Cache: $CACHE  |  Power: $POWER"
-echo "  Log: /tmp/ds4-server.log"
-echo "  API: http://localhost:$PORT/v1"
+SERVER_PID=$!
+echo "$SERVER_PID" > "$PID_FILE"
+
+echo "Starting server (PID $SERVER_PID)..."
+echo ""
+
+# Wait for "listening on" or timeout (60s)
+WAIT_SEC=0
+MAX_WAIT=60
+while [ $WAIT_SEC -lt $MAX_WAIT ]; do
+    if grep -q "listening on" "$LOG_FILE" 2>/dev/null; then
+        echo "  ✅ Server is ready!"
+        echo ""
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "  Deployment Result"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "  PID:      $SERVER_PID"
+        echo "  Context:  $CTX tokens"
+        echo "  Port:     $PORT"
+        echo "  Cache:    $CACHE"
+        echo "  Power:    $POWER%"
+        echo "  Log:      $LOG_FILE"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo ""
+        echo "  API Endpoint:"
+        echo "    http://localhost:$PORT/v1"
+        echo ""
+        echo "  Test with curl:"
+        echo "    curl http://localhost:$PORT/v1/chat/completions \\"
+        echo "      -H \"Content-Type: application/json\" \\"
+        echo "      -d '{\"model\":\"deepseek\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}],\"max_tokens\":50}'"
+        echo ""
+        echo "  Stop server:  ./stop.sh"
+        echo "  View logs:    tail -f $LOG_FILE"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        exit 0
+    fi
+    sleep 1
+    WAIT_SEC=$((WAIT_SEC + 1))
+done
+
+# Timeout — server didn't start in time
+echo "  ⚠️  Server started but not ready yet (timeout after ${MAX_WAIT}s)."
+echo "     Check the log for details:"
+echo "     tail -f $LOG_FILE"
+echo ""
+echo "  Last log lines:"
+tail -5 "$LOG_FILE" 2>/dev/null
+exit 1

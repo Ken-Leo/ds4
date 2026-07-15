@@ -267,6 +267,61 @@ is stable, re-enable thinking with a conservative generation limit:
 The important startup line is the cache report. Start conservative, then
 increase the cache if the machine has headroom.
 
+
+## Deployment
+
+After building the project and downloading the GGUF file, use the provided convenience scripts to start and stop the inference server in daemon mode:
+
+```sh
+# Start the server (background, no terminal occupation)
+./start.sh
+
+# Stop the server
+./stop.sh
+
+# View logs
+tail -f /tmp/ds4-server.log
+```
+
+### Configuration
+
+The server can be configured via command-line arguments or environment variables:
+
+| Argument | Env Variable | Default | Description |
+|:---|:---|---:|:---|
+| `--ctx N` | `DS4_CTX` | 4096 | Context window size (tokens) |
+| `--port N` | `DS4_PORT` | 8080 | HTTP API port |
+| `--cache N` | `DS4_CACHE` | 24GB | SSD streaming expert cache budget |
+| `--power N` | `DS4_POWER` | 100 | GPU duty cycle (1-100) |
+
+Examples:
+
+```sh
+# Custom parameters
+./start.sh --ctx 8192 --port 8081 --cache 32GB --power 70
+
+# Using environment variables
+DS4_CTX=16384 DS4_CACHE=32GB ./start.sh
+```
+
+The server provides an OpenAI-compatible API at `http://localhost:{PORT}/v1`. Test it with curl:
+
+```sh
+curl http://localhost:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek","messages":[{"role":"user","content":"Hello"}],"max_tokens":50}'
+```
+
+### Note for users in mainland China
+
+If you cannot access huggingface.co directly, set the `HF_ENDPOINT` environment variable to use a mirror before running `download_model.sh`:
+
+```sh
+export HF_ENDPOINT=https://hf-mirror.com
+export HF_TOKEN="your_token"
+./download_model.sh q2-imatrix
+```
+
 ## Distributed Inference
 
 Distributed inference lets DwarfStar **run a model that is too large for one machine** by
